@@ -1,0 +1,18 @@
+# build artefacts
+/src/*.o
+/src/tmux
+/src/configure
+/src/Makefile
+/src/Makefile.in
+/src/config.*
+/src/autom4te.cache/
+/src/aclocal.m4
+/src/compile
+/src/depcomp
+/src/install-sh
+/src/missing
+/src/*.log
+/src/.deps/
+
+# local build output
+/inst/

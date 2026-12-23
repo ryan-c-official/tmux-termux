@@ -1,0 +1,16 @@
+tmux-termux is a fork of tmux.
+
+Upstream:  https://github.com/tmux/tmux
+Base:      tmux 3.8a
+Fork:      https://github.com/ryan-c-official/tmux-termux
+
+tmux itself is licensed under the ISC license. The original copyright notice
+is reproduced in COPYING and applies to all files under src/.
+
+Files added or modified by this fork are also ISC licensed and carry the same
+permission notice. Where a file is modified, the change is described in
+patches/ so the delta against upstream stays reviewable.
+
+This fork is not affiliated with or endorsed by the tmux project or its
+maintainers. Bug reports about Termux-specific behaviour belong here; bug
+reports about tmux itself belong upstream.
