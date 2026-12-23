@@ -34,18 +34,39 @@ config-only approach hit hard limits:
 ### Working
 
 - Builds cleanly on Termux aarch64 (tmux 3.8a base)
+- **Even, full-width window tabs** (`status-tabs`) — computed in `status.c`,
+  no helper process. Clickable.
+- **Taller tab bar** (`status-tabs-height`, 1-5) — rows repeat row 0, so a tap
+  anywhere in the block selects that window.
+- **Android notification on alert** (`termux-notifications`) — tap selects the
+  window that alerted.
 
 ### In progress
 
-- [ ] **Even, full-width window tabs** — computed in `status.c`, no helper
-      process, no per-redraw `fork()`
-- [ ] **Taller tab bar** — multi-row tappable tabs so a thumb can hit a window
-      without aiming
 - [ ] **Android clipboard** — `y` in copy mode lands in the system clipboard
       via a `termux-clipboard-set` fallback when OSC 52 is unavailable
-- [ ] **Termux:API notifications** — alert/bell/bell-in-background raise a
-      real notification; tapping focuses the exact window that fired it
-- [ ] **Notification action buttons** — approve/deny wired to a pane command
+- [ ] **Approve/deny notification buttons** — needs a per-pane opt-in and a
+      guard against stale prompts
+
+### Stock tmux cannot click tabs
+
+Worth stating plainly, because it looks like a bug and is not one.
+
+The even-tabs trick that works on stock tmux replaces the window list with a
+helper's finished output. That output is plain text: it contains no
+`range=window` regions, so tmux has nothing to click. Tabs render but cannot
+be tapped.
+
+Two config traps found while chasing this:
+
+- A `#()` written inside a user option and pulled in with `#{E:@opt}` does
+  **not** run. tmux draws the command text. It must be written literally in
+  `status-format`.
+- Nesting `#{E:...}` inside `#{E:...}` loses the call entirely.
+
+Clicking tabs is a fork-only feature: the fork renders a real window list, so
+the regions exist.
+
 
 ### Design decisions
 
