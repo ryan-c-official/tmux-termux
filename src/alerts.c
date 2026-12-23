@@ -36,6 +36,7 @@ static int	alerts_check_activity(struct window *);
 static int	alerts_check_silence(struct window *);
 static void	alerts_set_message(struct winlink *, const char *,
 		    const char *);
+static void	alerts_termux_notify(struct window *, int);
 
 static TAILQ_HEAD(, window) alerts_list = TAILQ_HEAD_INITIALIZER(alerts_list);
 
@@ -58,6 +59,9 @@ alerts_callback(__unused int fd, __unused short events, __unused void *arg)
 		alerts = alerts_check_all(w);
 		log_debug("@%u alerts check, alerts %#x", w->id, alerts);
 
+		if (alerts != 0)
+			alerts_termux_notify(w, alerts);
+
 		w->alerts_queued = 0;
 		TAILQ_REMOVE(&alerts_list, w, alerts_entry);
 
@@ -65,6 +69,163 @@ alerts_callback(__unused int fd, __unused short events, __unused void *arg)
 		window_remove_ref(w, __func__);
 	}
 	alerts_fired = 0;
+}
+
+/*
+ * Quote a string for safe use as one word in a POSIX shell command line.
+ * Single quotes make everything literal; the only character needing care is
+ * the single quote itself, which is closed, escaped and reopened.
+ */
+static char *
+alerts_sh_quote(const char *s)
+{
+	struct evbuffer	*buf;
+	const char	*cp;
+	char		*out;
+	size_t		 len;
+
+	buf = evbuffer_new();
+	if (buf == NULL)
+		fatalx("out of memory");
+	evbuffer_add(buf, "'", 1);
+	for (cp = s; *cp != '\0'; cp++) {
+		if (*cp == '\'')
+			evbuffer_add(buf, "'\\''", 4);
+		else
+			evbuffer_add(buf, cp, 1);
+	}
+	evbuffer_add(buf, "'", 1);
+
+	/* evbuffer data is not NUL-terminated, so copy by length. */
+	len = EVBUFFER_LENGTH(buf);
+	out = xmalloc(len + 1);
+	memcpy(out, EVBUFFER_DATA(buf), len);
+	out[len] = '\0';
+	evbuffer_free(buf);
+	return (out);
+}
+
+/*
+ * Escape a string for use inside a single-quoted shell word. Unlike
+ * alerts_sh_quote() this adds no surrounding quotes, so it is for text that
+ * is already wrapped, such as the whole --action string.
+ */
+static char *
+alerts_escape_sq(const char *s)
+{
+	struct evbuffer	*buf;
+	const char	*cp;
+	char		*out;
+	size_t		 len;
+
+	buf = evbuffer_new();
+	if (buf == NULL)
+		fatalx("out of memory");
+	for (cp = s; *cp != '\0'; cp++) {
+		if (*cp == '\'')
+			evbuffer_add(buf, "'\\''", 4);
+		else
+			evbuffer_add(buf, cp, 1);
+	}
+	len = EVBUFFER_LENGTH(buf);
+	out = xmalloc(len + 1);
+	memcpy(out, EVBUFFER_DATA(buf), len);
+	out[len] = '\0';
+	evbuffer_free(buf);
+	return (out);
+}
+
+/*
+ * Raise an Android notification for a window that just alerted.
+ *
+ * Runs termux-notification through the job system with JOB_NOWAIT so the
+ * server is never blocked. Skipped entirely when the option is off, when no
+ * client is attached, or when a client is already looking at this window
+ * (the user can see the alert already).
+ *
+ * Window and session names are untrusted, so they go through alerts_sh_quote()
+ * before being pasted into the shell command line.
+ */
+static void
+alerts_termux_notify(struct window *w, int alerts)
+{
+	struct winlink	*wl, *wl1;
+	struct session	*s = NULL;
+	struct client	*c;
+	char		*qsess, *qwin, *cmd, *action, *xsocket, *qsess2, *escaped;
+	const char	*why;
+	int		 attached = 0;
+
+	if (!options_get_number(global_options, "termux-notifications"))
+		return;
+
+	/* Pick a session for this window, preferring one with a client. */
+	TAILQ_FOREACH(wl, &w->winlinks, wentry) {
+		if (wl->session->attached != 0) {
+			s = wl->session;
+			break;
+		}
+		if (s == NULL)
+			s = wl->session;
+	}
+	if (s == NULL)
+		return;
+
+	/* Mapped already? Then the alert is visible and needs no notification. */
+	TAILQ_FOREACH(c, &clients, entry) {
+		if (c->session != s)
+			continue;
+		attached = 1;
+		if (s->curw != NULL && s->curw->window == w)
+			return;
+	}
+	if (!attached)
+		return;
+
+	wl1 = winlink_find_by_window(&s->windows, w);
+	if (wl1 == NULL)
+		return;
+
+	if (alerts & WINDOW_BELL)
+		why = "Bell";
+	else if (alerts & WINDOW_SILENCE)
+		why = "No output";
+	else
+		why = "Activity";
+
+	qsess = alerts_sh_quote(s->name);
+	qwin = alerts_sh_quote(w->name);
+	/*
+	 * Build the action as plain shell text with each variable part quoted,
+	 * then escape the whole thing once so it survives as a single word in
+	 * the command line we hand to the shell. Actions are run by Termux:API
+	 * under `dash -c` with no $PATH and no $TMUX, so the socket is named
+	 * outright and /proc/self/exe stands in for the binary.
+	 */
+	xsocket = alerts_escape_sq(socket_path);
+	qsess2 = alerts_escape_sq(s->name);
+	xasprintf(&action, "/proc/%ld/exe -L '%s' select-window -t '%s':%u; "
+	    "/proc/%ld/exe -L '%s' attach -t '%s'",
+	    (long)getpid(), xsocket, qsess2, wl1->idx,
+	    (long)getpid(), xsocket, qsess2);
+	free(qsess2);
+	free(xsocket);
+
+	escaped = alerts_escape_sq(action);
+	xasprintf(&cmd,
+	    "termux-notification --id \"tmux-%s-%u\" --title %s "
+	    "--content '%s' --priority high --action '%s' >/dev/null 2>&1",
+	    s->name, wl1->idx, qwin, why, escaped);
+	free(escaped);
+	free(action);
+	free(qsess);
+	free(qwin);
+
+	log_debug("@%u termux notification: %s", w->id, cmd);
+	if (job_run(cmd, JOB_NOWAIT, NULL, NULL, s, "/", NULL, NULL, NULL,
+	    NULL, -1, -1, -1) == NULL)
+		log_debug("@%u termux notification failed to start", w->id);
+	free(cmd);
 }
 
 static int

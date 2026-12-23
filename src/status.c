@@ -87,12 +87,40 @@ void
 status_update_cache(struct session *s)
 {
 	s->statuslines = options_get_number(s->options, "status");
+	if (s->statuslines != 0 &&
+	    options_get_number(s->options, "status-tabs")) {
+		u_int h = options_get_number(s->options,
+		    "status-tabs-height");
+
+		if (h > 1)
+			s->statuslines *= h;
+	}
 	if (s->statuslines == 0)
 		s->statusat = -1;
 	else if (options_get_number(s->options, "status-position") == 0)
 		s->statusat = 0;
 	else
 		s->statusat = 1;
+}
+
+/*
+ * Number of rows the window strip occupies.
+ *
+ * With status-tabs on, status-tabs-height lets the strip be several rows
+ * tall so the tabs are big enough to hit with a thumb. The rows draw the
+ * same thing, so a tap anywhere in the block hits the same window.
+ */
+u_int
+status_tabs_height(struct session *s)
+{
+	u_int	h;
+
+	if (!options_get_number(s->options, "status-tabs"))
+		return (1);
+	h = options_get_number(s->options, "status-tabs-height");
+	if (h < 1)
+		h = 1;
+	return (h);
 }
 
 /* Get screen line of status line. -1 means off. */
@@ -275,6 +303,17 @@ status_redraw(struct client *c)
 			screen_write_cursormove(&ctx, 0, i, 0);
 
 			ov = options_array_getv(o, "%u", i);
+			/*
+			 * status-tabs-height: every row below the first repeats
+			 * row 0, so the tab strip keeps its layout and each row
+			 * stays clickable. This overrides any status-format the
+			 * user configured for the extra rows.
+			 */
+			if (i > 0 && options_get_number(s->options,
+			    "status-tabs") &&
+			    options_get_number(s->options,
+			    "status-tabs-height") > 1)
+				ov = options_array_getv(o, "%u", 0);
 			if (ov == NULL) {
 				for (n = 0; n < width; n++)
 					screen_write_putc(&ctx, &gc, ' ');

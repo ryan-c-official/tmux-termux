@@ -1069,6 +1069,28 @@ const struct options_table_entry options_table[] = {
 		  "windows are added."
 	},
 
+	{ .name = "status-tabs-height",
+	  .type = OPTIONS_TABLE_NUMBER,
+	  .scope = OPTIONS_TABLE_SESSION,
+	  .default_num = 1,
+	  .minimum = 1,
+	  .maximum = 5,
+	  .text = "How many rows tall the window strip is when status-tabs is "
+		  "on. Each row draws the same tabs, so a tap anywhere in the "
+		  "block selects that window. 2 is comfortable on a phone; "
+		  "remember every row costs a line of screen."
+	},
+
+	{ .name = "termux-notifications",
+	  .type = OPTIONS_TABLE_FLAG,
+	  .scope = OPTIONS_TABLE_SERVER,
+	  .default_num = 1,
+	  .text = "Raise an Android notification, through termux-api, when a "
+		  "window alerts and no client is looking at it. Tapping the "
+		  "notification switches to the window that alerted. Does nothing "
+		  "when the termux-notification command is not installed."
+	},
+
 	{ .name = "status-keys",
 	  .type = OPTIONS_TABLE_CHOICE,
 	  .scope = OPTIONS_TABLE_SESSION,

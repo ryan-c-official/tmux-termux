@@ -74,7 +74,42 @@ That is a real capability grant. It must be:
 
 **Status: designed, not implemented.**
 
-## Unverified / open
+## Implemented in the fork
+
+### Notifications (`alerts.c`)
+
+`termux-notifications` (server option, default on) raises a notification from
+`alerts_callback()` when a window alerts and a client is attached to its
+session but is looking at a *different* window. Nothing fires when no client
+is attached, because a tap would have nothing to switch.
+
+- type is taken from the alert flags: Bell, No output, or Activity
+- `--id tmux-<session>-<index>` so a repeat alert replaces rather than stacks
+- `--priority high` so it surfaces while another app is in the foreground
+- `--action` selects the window then attaches
+- launched with `job_run(..., JOB_NOWAIT, ...)` so the server never blocks
+
+Session and window names go through a local single-quote escaper before being
+pasted into the command line, because a window named `x'; rm -rf ~; '` would
+otherwise be executed. See the security note below.
+
+Not yet done: approve/deny buttons. The capability grant is real and needs a
+per-pane opt-in plus a guard against approving a prompt that has already moved
+on, so it is deliberately left out of this cut.
+
+### Clipboard
+
+No C change was needed. tmux already fires the `pane-set-clipboard` hook and
+adds the data to a paste buffer, so wiring Android is configuration:
+
+```tmux
+set -g set-clipboard on
+set-hook -g pane-set-clipboard 'run-shell "tmux save-buffer - | termux-clipboard-set"'
+```
+
+Keep OSC 52 enabled as well for SSH sessions, where the local clipboard is
+not the target.
+
 
 - Whether `--buttonN-action` receives useful environment (it inherits the
   notification server's, not the session's — assume no `$TMUX`)
