@@ -72,43 +72,11 @@ alerts_callback(__unused int fd, __unused short events, __unused void *arg)
 }
 
 /*
- * Quote a string for safe use as one word in a POSIX shell command line.
- * Single quotes make everything literal; the only character needing care is
- * the single quote itself, which is closed, escaped and reopened.
- */
-static char *
-alerts_sh_quote(const char *s)
-{
-	struct evbuffer	*buf;
-	const char	*cp;
-	char		*out;
-	size_t		 len;
-
-	buf = evbuffer_new();
-	if (buf == NULL)
-		fatalx("out of memory");
-	evbuffer_add(buf, "'", 1);
-	for (cp = s; *cp != '\0'; cp++) {
-		if (*cp == '\'')
-			evbuffer_add(buf, "'\\''", 4);
-		else
-			evbuffer_add(buf, cp, 1);
-	}
-	evbuffer_add(buf, "'", 1);
-
-	/* evbuffer data is not NUL-terminated, so copy by length. */
-	len = EVBUFFER_LENGTH(buf);
-	out = xmalloc(len + 1);
-	memcpy(out, EVBUFFER_DATA(buf), len);
-	out[len] = '\0';
-	evbuffer_free(buf);
-	return (out);
-}
-
-/*
- * Escape a string for use inside a single-quoted shell word. Unlike
- * alerts_sh_quote() this adds no surrounding quotes, so it is for text that
- * is already wrapped, such as the whole --action string.
+ * Escape a string for use inside a single-quoted shell word: every ' is
+ * closed, backslash-escaped and reopened. Adds no surrounding quotes, so the
+ * result is safe to drop inside text that is already quoted.
+ *
+ * evbuffer data is not NUL-terminated, so the copy uses the length.
  */
 static char *
 alerts_escape_sq(const char *s)
@@ -132,6 +100,18 @@ alerts_escape_sq(const char *s)
 	memcpy(out, EVBUFFER_DATA(buf), len);
 	out[len] = '\0';
 	evbuffer_free(buf);
+	return (out);
+}
+
+/* Quote a string so it is one shell word, surrounding quotes included. */
+static char *
+alerts_sh_quote(const char *s)
+{
+	char	*escaped, *out;
+
+	escaped = alerts_escape_sq(s);
+	xasprintf(&out, "'%s'", escaped);
+	free(escaped);
 	return (out);
 }
 
@@ -201,17 +181,19 @@ alerts_termux_notify(struct window *w, int alerts)
 	 * the command line we hand to the shell. Actions are run by Termux:API
 	 * under `dash -c` with no $PATH and no $TMUX, so the socket is named
 	 * outright and /proc/self/exe stands in for the binary.
+	 *
+	 * Only select-window is run. An attach here cannot work: the action has
+	 * no terminal, so it would fail every time after the useful part had
+	 * already run. The client is already attached, which is what makes
+	 * select-window visible.
+	 *
+	 * socket_path is the full path, so it goes to -S: -L takes a name and
+	 * appends it to the socket directory, which doubles the path.
 	 */
 	xsocket = alerts_escape_sq(socket_path);
 	qsess2 = alerts_escape_sq(s->name);
-	/*
-	 * socket_path is the full path, so it has to go to -S: -L takes a name
-	 * and appends it to the socket directory, which doubles the path.
-	 */
-	xasprintf(&action, "/proc/%ld/exe -S '%s' select-window -t '%s':%u; "
-	    "/proc/%ld/exe -S '%s' attach -t '%s'",
-	    (long)getpid(), xsocket, qsess2, wl1->idx,
-	    (long)getpid(), xsocket, qsess2);
+	xasprintf(&action, "/proc/%ld/exe -S '%s' select-window -t '%s':%u",
+	    (long)getpid(), xsocket, qsess2, wl1->idx);
 	free(qsess2);
 	free(xsocket);
 
