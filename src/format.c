@@ -5390,7 +5390,8 @@ format_status_tab_width(struct format_expand_state *es, int n,
 static char *
 format_pad_status_tab(const char *expanded, u_int want)
 {
-	char	*clipped, *out, *pad;
+	char	*clipped, *out, *pad, *tail;
+	const char *last;
 	u_int	 width;
 	size_t	 len;
 
@@ -5416,11 +5417,33 @@ format_pad_status_tab(const char *expanded, u_int want)
 	if (width == want)
 		return (xstrdup(expanded));
 
+	/*
+	 * Insert the padding before any trailing #[...] style, not after it.
+	 * The window range (range=window|N) is opened by the status format and
+	 * closed by a #[norange] after the entry, so spaces appended at the very
+	 * end would fall outside the clickable range and the padded area of a
+	 * tab would not respond to taps.
+	 */
+	tail = NULL;
+	last = NULL;
+	for (const char *cp = expanded; *cp != '\0'; cp++) {
+		if (cp[0] == '#' && cp[1] == '[')
+			last = cp;
+	}
+	if (last != NULL) {
+		size_t off = (size_t)(last - expanded);
+		tail = xstrdup(last);
+		expanded = clipped = xstrndup(expanded, off);
+	} else
+		clipped = NULL;
+
 	xasprintf(&pad, "%*s", (int)(want - width), "");
-	len = strlen(expanded) + strlen(pad) + 1;
+	len = strlen(expanded) + strlen(pad) + (tail ? strlen(tail) : 0) + 1;
 	out = xmalloc(len);
-	xsnprintf(out, len, "%s%s", expanded, pad);
+	xsnprintf(out, len, "%s%s%s", expanded, pad, tail ? tail : "");
 	free(pad);
+	free(tail);
+	free(clipped);
 	return (out);
 }
 
