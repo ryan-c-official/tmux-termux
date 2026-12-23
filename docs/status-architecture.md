@@ -30,13 +30,31 @@ the list. There is no per-entry width. Confirmed empirically: with 4 tabs of
 16 cells the buffer gets `…16C` then a single trailing pad, not three pads
 between entries.
 
-So equal tabs require one of:
+**Implementation (fork):** `status-tabs` pads each window entry inside
+`format_loop_windows()` in `format.c`, where the loop already has the window
+count `n`. Each entry's expanded string is padded to
 
-- (current, hacky) a `#()` helper per tab that pads to
-  `floor(width / n)` itself. Costs a process per tab per redraw, and inherits
-  `default-shell` quirks.
-- (fork) compute the per-entry width in `format_draw()` when the list is a
-  `range=window` list and the client is narrow. Add `status-tabs on`.
+```
+base  = client_width / n
+rem   = client_width % n
+want  = base + (1 if this tab is among the right-most rem tabs else 0)
+```
+
+Right-most tabs take the remainder so the strip stays flush at the right edge.
+Padding happens **before** the entries are concatenated and handed to
+`format_draw()`, so the drawn cells and the `range=window` click regions are
+produced from the same widths — padding at draw time would look right but be
+unclickable.
+
+Long names are clipped with `format_trim_left()` (keeps the first N cells,
+honours `#[...]` and wide characters via `utf8proc_wcwidth`/`wcwidth`) and the
+result gets a trailing `…`. Note `format_trim_right()` is the *wrong* helper —
+it strips from the left.
+
+Nothing in `#{W:}` or `format_draw()` was changed; the existing list
+machinery still lays the tabs out. Previously the same job needed a `#()`
+helper spawned once per window per redraw (~105ms for 3 windows); doing it
+here removes the subprocess entirely.
 
 ## Consequence 2: tall tabs need NO C changes
 

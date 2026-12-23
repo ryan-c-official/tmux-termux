@@ -5345,6 +5345,85 @@ format_add_window_neighbour(struct format_tree *nft, struct winlink *wl,
 	}
 }
 
+/*
+ * status-tabs: work out how wide each window entry should be so that the
+ * entries divide the status line evenly. Returns 0 if the option is off or
+ * there is no client to take a width from. The remainder (when the width is
+ * not an exact multiple of the window count) is spread over the first few
+ * entries by the caller so the list still ends exactly at the right edge.
+ */
+static int
+format_status_tab_width(struct format_expand_state *es, int n,
+    u_int *tab_width, u_int *remainder)
+{
+	struct format_tree	*ft = es->ft;
+	struct client		*c = ft->client;
+	struct session		*s = ft->s;
+	u_int			 width;
+
+	*tab_width = *remainder = 0;
+	if (c == NULL || s == NULL || n <= 0)
+		return (0);
+	if (!options_get_number(s->options, "status-tabs"))
+		return (0);
+
+	width = c->tty.sx;
+	if (width == 0)
+		return (0);
+
+	*tab_width = width / (u_int)n;
+	*remainder = width % (u_int)n;
+	return (*tab_width != 0);
+}
+
+/*
+ * status-tabs: pad an expanded window entry to exactly want cells. If the
+ * entry is too long it is clipped on the right and an ellipsis is added, so
+ * a long window name reads "proje..." rather than being silently cut.
+ *
+ * format_trim_left() keeps the first N cells (taking #[...] and wide
+ * characters into account), which is the clip we want here.
+ *
+ * Padding is spaces appended after the entry, so it keeps whatever colours
+ * and ranges the entry had already set up.
+ */
+static char *
+format_pad_status_tab(const char *expanded, u_int want)
+{
+	char	*clipped, *out, *pad;
+	u_int	 width;
+	size_t	 len;
+
+	width = format_width(expanded);
+	if (width > want) {
+		/* leave a cell for the ellipsis when there is room */
+		if (want >= 2)
+			clipped = format_trim_left(expanded, want - 1);
+		else
+			clipped = format_trim_left(expanded, want);
+
+		if (format_width(clipped) > want)
+			clipped[0] = '\0';
+		xasprintf(&out, "%s…", clipped);
+		free(clipped);
+		width = format_width(out);
+		if (width <= want)
+			return (out);
+		free(out);
+		return (format_trim_left(expanded, want));
+	}
+
+	if (width == want)
+		return (xstrdup(expanded));
+
+	xasprintf(&pad, "%*s", (int)(want - width), "");
+	len = strlen(expanded) + strlen(pad) + 1;
+	out = xmalloc(len);
+	xsnprintf(out, len, "%s%s", expanded, pad);
+	free(pad);
+	return (out);
+}
+
 /* Loop over windows. */
 static char *
 format_loop_windows(struct format_expand_state *es, const char *fmt)
@@ -5361,6 +5440,8 @@ format_loop_windows(struct format_expand_state *es, const char *fmt)
 	size_t				 size;
 	struct winlink			*wl, **l;
 	struct window			*w;
+	u_int				 tab_width = 0, remainder = 0;
+	u_int				 extra;
 	int				 i, n;
 
 	if (s == NULL) {
@@ -5412,6 +5493,20 @@ format_loop_windows(struct format_expand_state *es, const char *fmt)
 		expanded = format_expand1(&next, use);
 		format_free(nft);
 
+		/*
+		 * status-tabs: pad each window entry to an equal slice of the
+		 * status line. The remainder (width not divisible by the window
+		 * count) goes to the right-most tabs, one cell each, so the
+		 * strip stays flush against the right edge.
+		 */
+		if (format_status_tab_width(es, n, &tab_width, &remainder)) {
+			extra = 0;
+			if (remainder != 0 && (u_int)(n - 1 - i) < remainder)
+				extra = 1;
+			expanded = format_pad_status_tab(expanded,
+			    tab_width + extra);
+		}
+
 		evbuffer_add(buffer, expanded, strlen(expanded));
 		free(expanded);
 	}
@@ -5427,7 +5522,8 @@ format_loop_windows(struct format_expand_state *es, const char *fmt)
 	return (value);
 }
 
-/* Loop over panes. */
+/* Fallback: loop over windows in a session. */
+
 static char *
 format_loop_panes(struct format_expand_state *es, const char *fmt)
 {

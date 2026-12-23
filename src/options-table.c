@@ -1057,6 +1057,18 @@ const struct options_table_entry options_table[] = {
 	  .text = "Position of the window list in the status line."
 	},
 
+	{ .name = "status-tabs",
+	  .type = OPTIONS_TABLE_FLAG,
+	  .scope = OPTIONS_TABLE_SESSION,
+	  .default_num = 0,
+	  .text = "Give each window in the status line an equal width, so that "
+		  "the window list fills the whole status line and each window is "
+		  "the same size. Intended for narrow screens where the list would "
+		  "otherwise be cramped at one end. The width is the client width "
+		  "divided by the number of windows, so tabs get narrower as "
+		  "windows are added."
+	},
+
 	{ .name = "status-keys",
 	  .type = OPTIONS_TABLE_CHOICE,
 	  .scope = OPTIONS_TABLE_SESSION,
