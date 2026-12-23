@@ -3,6 +3,25 @@
 Everything below was verified on the development device (Samsung S23,
 Android 16, Termux aarch64) unless marked **unverified**.
 
+## Setup gotchas
+
+Order matters, and each of these fails silently rather than loudly.
+
+1. **Install the package, not just the app.** The Termux:API *app* and the
+   `termux-api` *package* are separate. With only the app, every `termux-*`
+   command is missing.
+2. **Grant the notification permission.** The first `termux-notification` call
+   prompts Android for permission. Until it is granted, notifications are
+   dropped with no error from the command. Expect to grant it once, on the
+   first real notification.
+3. **Notifications are per-server.** The action embeds the socket path of the
+   tmux server that raised the alert. A notification fired from a test server
+   cannot move a window in a different server, so test against the server you
+   are actually attached to.
+4. **The action cannot attach you.** `tmux attach` from a notification runs
+   detached and cannot take over the screen. The useful half is
+   `select-window`, which moves an already-attached client.
+
 ## The blocker nobody documents
 
 The Termux:API **app** and the `termux-api` **package** are separate installs.

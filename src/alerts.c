@@ -204,8 +204,12 @@ alerts_termux_notify(struct window *w, int alerts)
 	 */
 	xsocket = alerts_escape_sq(socket_path);
 	qsess2 = alerts_escape_sq(s->name);
-	xasprintf(&action, "/proc/%ld/exe -L '%s' select-window -t '%s':%u; "
-	    "/proc/%ld/exe -L '%s' attach -t '%s'",
+	/*
+	 * socket_path is the full path, so it has to go to -S: -L takes a name
+	 * and appends it to the socket directory, which doubles the path.
+	 */
+	xasprintf(&action, "/proc/%ld/exe -S '%s' select-window -t '%s':%u; "
+	    "/proc/%ld/exe -S '%s' attach -t '%s'",
 	    (long)getpid(), xsocket, qsess2, wl1->idx,
 	    (long)getpid(), xsocket, qsess2);
 	free(qsess2);
