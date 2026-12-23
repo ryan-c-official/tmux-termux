@@ -1,0 +1,108 @@
+# Status bar architecture (tmux 3.8a)
+
+Notes for whoever implements `status-tabs`, including future me.
+
+## How a status line is actually drawn
+
+`status_redraw()` in `src/status.c`:
+
+1. Gets `lines = status_line_size(c)` — from the session's `status` option.
+2. Resizes an off-screen `struct screen` to `client_width x lines`.
+3. For each row `i < lines`, fetches `status-format[i]` and expands it with
+   `format_draw()` at `(0, i)`.
+
+The key detail: **the window list is not drawn by C code at all.** It is a
+chunk of the `status-format` string (`options-table.c`, the
+`options_table_status_format_default[]` array):
+
+```
+#[list=on align=#{status-justify}]#[list=left-marker]<#[list=right-marker]>#[list=on]#{W: ... }
+```
+
+`#{W:...}` loops over windows; `#[range=window|N ...]` makes each entry a
+clickable region. Everything else — separators, styles, padding — comes from
+the format string.
+
+## Consequence 1: even tabs need code, not config
+
+`#[list=on align=left]` measures all entries, then pads **once** at the end of
+the list. There is no per-entry width. Confirmed empirically: with 4 tabs of
+16 cells the buffer gets `…16C` then a single trailing pad, not three pads
+between entries.
+
+So equal tabs require one of:
+
+- (current, hacky) a `#()` helper per tab that pads to
+  `floor(width / n)` itself. Costs a process per tab per redraw, and inherits
+  `default-shell` quirks.
+- (fork) compute the per-entry width in `format_draw()` when the list is a
+  `range=window` list and the client is narrow. Add `status-tabs on`.
+
+## Consequence 2: tall tabs need NO C changes
+
+Verified empirically (see below): a taller bar is built with the existing
+`status` / `status-format[i]` options. Each row renders the same window list
+and each row records its own `range=window` entries, so a tap on either row
+switches windows.
+
+```
+set -g status 2
+set -g status-format[0] "#[align=left]#{W:...}"
+set -g status-format[1] "#[align=left]#{W:...}"
+```
+
+Cost: 2 rows of a 29-row screen is ~7% of usable height, which matters with
+the soft keyboard open. Make the height configurable, not a hard default.
+
+### Measurement pitfall (cost me an hour)
+
+Testing clicks with a fresh `tmux attach` per click gives **false offsets**:
+the first click after attach can arrive during redraw and resolve against the
+previous range table. Attach once, then send several clicks down the same
+connection. With that done, plain `range=window|N` entries agree exactly on
+both rows.
+
+## Consequence 3: `#{W:...}` + `#()` is broken for padded tabs
+
+Attempting even tabs *at the format level* — `#{W:#[range=window|N]#(...) ,}`
+with the helper padding each name to `W` — does not work. Observed on 3
+windows, 65 cols:
+
+```
+expected:  Alpha(21) | Beta(21) | Gamma(21)
+actual:                Beta@8    Gamma@27      <- Alpha clipped off entirely
+```
+
+Two compounding problems:
+
+1. `client_width` is **0** when the format is expanded with no attached
+   client, so `W` collapses to 0 and every name is clipped to nothing.
+2. Even with a client attached (`W` = 21 correctly), `#{W:...}` measures the
+   entry *before* the `#()` output is known, so the list layout and the drawn
+   text disagree — and `range=window` entries are recorded against the
+   mis-measured layout, so **taps land on the wrong window**.
+
+This is the decisive argument for doing the padding in `status.c` instead of a
+format string: the range table and the drawn cells must be produced from the
+same widths, and formats cannot guarantee that.
+
+## Consequence 3: `x` coordinates are the hard part
+
+Touch hits are resolved in `status_get_range()` / `tty.c` mouse handling by
+converting the click to `(x, y)` and looking up which `range=` entry covers
+it. If the fork changes entry widths, the region table must change with it —
+padding applied only at draw time would make tabs *look* even but be
+mis-clickable. Any `status-tabs` implementation must pad **before** the range
+entries are recorded, or the bar will lie about where it is clickable.
+
+That is the single most important correctness constraint in this feature.
+
+## Where to change things
+
+| change | file |
+|---|---|
+| per-entry width for window lists | `format.c` (`format_draw`, list handling) |
+| default formats (add `status-tabs`) | `options-table.c` |
+| rows / height | `status.c`, `status_line_size()` |
+| click region lookup | `status.c` (`status_get_range`) |
+| alert → notification hook | `alerts.c` |
