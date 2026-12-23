@@ -95,32 +95,19 @@ status_update_cache(struct session *s)
 		if (h > 1)
 			s->statuslines *= h;
 	}
+	/*
+	 * struct status_line holds a fixed entries[STATUS_LINES_LIMIT] array
+	 * which status_redraw() indexes by row. status-tabs-height multiplies
+	 * the row count, so clamp here rather than write past the end.
+	 */
+	if (s->statuslines > STATUS_LINES_LIMIT)
+		s->statuslines = STATUS_LINES_LIMIT;
 	if (s->statuslines == 0)
 		s->statusat = -1;
 	else if (options_get_number(s->options, "status-position") == 0)
 		s->statusat = 0;
 	else
 		s->statusat = 1;
-}
-
-/*
- * Number of rows the window strip occupies.
- *
- * With status-tabs on, status-tabs-height lets the strip be several rows
- * tall so the tabs are big enough to hit with a thumb. The rows draw the
- * same thing, so a tap anywhere in the block hits the same window.
- */
-u_int
-status_tabs_height(struct session *s)
-{
-	u_int	h;
-
-	if (!options_get_number(s->options, "status-tabs"))
-		return (1);
-	h = options_get_number(s->options, "status-tabs-height");
-	if (h < 1)
-		h = 1;
-	return (h);
 }
 
 /* Get screen line of status line. -1 means off. */

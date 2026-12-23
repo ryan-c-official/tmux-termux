@@ -5349,8 +5349,8 @@ format_add_window_neighbour(struct format_tree *nft, struct winlink *wl,
  * status-tabs: work out how wide each window entry should be so that the
  * entries divide the status line evenly. Returns 0 if the option is off or
  * there is no client to take a width from. The remainder (when the width is
- * not an exact multiple of the window count) is spread over the first few
- * entries by the caller so the list still ends exactly at the right edge.
+ * not an exact multiple of the window count) is spread over the right-most
+ * entries by the caller so the strip stays flush against the right edge.
  */
 static int
 format_status_tab_width(struct format_expand_state *es, int n,
@@ -5545,8 +5545,7 @@ format_loop_windows(struct format_expand_state *es, const char *fmt)
 	return (value);
 }
 
-/* Fallback: loop over windows in a session. */
-
+/* Loop over panes. */
 static char *
 format_loop_panes(struct format_expand_state *es, const char *fmt)
 {
