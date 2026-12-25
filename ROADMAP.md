@@ -38,6 +38,17 @@ tap region per tab spanning all rows.
 `status_redraw()`, so every row keeps the same tab cells and each tab stays
 clickable across the whole block.
 
+`status-tabs-vertical` (`top`/`middle`/`bottom`, default `middle`) decides
+which row of that block carries the strip. Rows other than the strip row are
+drawn blank with the bar colour, so the active tab's accent colour does *not*
+span them — this is why the shipped config uses `status-tabs-height 1`.
+
+`status-tabs-touch-extra` (0/1, default 1) is the alternative to a taller bar:
+a tap on the row just above a one-row bar selects the tab at that column.
+Nothing is drawn there. Implemented in `server-client.c`
+(`server_client_check_mouse()`) by folding `y` into the bar row before the
+range lookup.
+
 ## 3. Android clipboard
 
 **Problem.** `set-clipboard` emits OSC 52. Termux supports it only in recent
@@ -47,7 +58,7 @@ versions and only when the terminal app opts in, so yanks silently fail.
 mode's buffer to `termux-clipboard-set` on yank. Keep OSC 52 for remote/SSH
 sessions, where the local clipboard is not the target.
 
-## 4. Termux:API notifications
+## 4. Termux:API notifications — DONE (tap-to-jump included)
 
 **Problem.** A background window's alert is invisible if you are in another
 app. tmux's alerts are internal.
@@ -59,17 +70,37 @@ focusable by the user right now, call `termux-notification` with:
 - content: the alerting line if available
 - `--id`: stable per-window id so repeats replace rather than stack
 
+**Done.** `termux-notifications` (server option, default on) in `alerts.c`.
+The action runs `/proc/PID/exe -S <socket> select-window -t SESSION:INDEX`,
+because the action runs under `dash -c` with no `$PATH` and no `$TMUX`. Only
+`select-window` runs: an action has no terminal, so `attach` cannot work, and
+an attached client is what makes the switch visible.
+
+Not verified end to end yet — see #5.
+
 **Requirement.** `termux-api` package *and* app. Both were missing on the
 development device despite the app being "installed" — the package is a
 separate install.
 
-## 5. Tap to jump
+## 5. Notification tap: verify end to end
 
-**Change.** Notification tap runs `tmux select-window -t SESSION:INDEX` then
-attaches the most recent client. Requires a stable identifier from #4.
+**Done in code.** The action already runs `select-window -t SESSION:INDEX` on
+the attached client (see #4). What is missing is a written procedure and a
+recorded run.
 
-**Open question.** Deep-linking from a notification back into a specific
-Termux session needs a callback command; the contract is not designed yet.
+**Unverified.** Not exercised on the device yet. To test:
+
+```sh
+termux-notification --title test --content hello   # bridge works?
+tmux new-window -d -n alerttest 'sleep 1; printf "\a"; sleep 30'
+```
+
+Stay on the current window; the hidden one should notify. Tap it and the
+attached client should move. Log with `tmux kill-server` then `tmux -v` and
+grep the server log for `termux notification` to confirm the command was built.
+
+**Known constraint.** Only works against the server the client is attached to:
+the action embeds that server's socket path.
 
 ## 6. Approve/deny buttons
 

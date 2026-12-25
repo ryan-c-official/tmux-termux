@@ -8,9 +8,9 @@ Upstream tmux is a desktop multiplexer. On a phone you get 65x29 usable cells,
 a soft keyboard that covers the bottom third of the screen, no modifier keys,
 and a finger instead of a mouse. This fork targets those constraints directly.
 
-> **Status: early.** The fork builds and the status-bar work is verified.
-> Notification, clipboard, and tall-tab features are in progress — see
-> [ROADMAP.md](ROADMAP.md). Nothing here is production ready yet.
+> **Status: early, tagged `3.8a-termux`.** Status-bar work is verified on device
+> and tagged. Clipboard and the notification tap path are implemented but not
+> yet exercised end to end — see [ROADMAP.md](ROADMAP.md). Not production ready.
 
 ## Why a fork instead of just a `.tmux.conf`
 
