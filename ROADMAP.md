@@ -3,7 +3,7 @@
 Ordered by dependency, not importance. Each item states what it actually costs,
 because several of these look easier than they are.
 
-## 1. Even, full-width window tabs (`status.c`)
+## 1. Even, full-width window tabs (`status.c`) — DONE
 
 **Problem.** tmux renders the window list left to right and pads the *remaining
 space* once, at the end (`status.c`, the `list` handling in
@@ -12,12 +12,18 @@ per tab or a fork.
 
 **Change.** Add `status-tabs` (off/on) which pads each window entry to
 `floor(client_width / window_count)` cells inside the render loop. Remainder
-cells are distributed left-to-right so the bar is always exactly full width.
+cells are distributed to the right-most entries so the bar is always exactly
+full width.
+
+**Done.** Implemented in `format.c` (`format_status_tab_width()`,
+`format_pad_status_tab()`) and `options-table.c`. Settings are per session, so
+a stock `tmux` ignores them. Label alignment inside a tab is
+`status-tabs-align` (`left`/`centre`/`right`, default `left`).
 
 **Removes.** The `#()` helper, its per-redraw process spawn, and the
 shell-dependency bug entirely.
 
-## 2. Taller tab bar
+## 2. Taller tab bar — DONE
 
 **Problem.** One row is ~24dp tall on a phone. Below the recommended 48dp
 touch target, which is why the current selector is hard to hit.
@@ -28,8 +34,9 @@ each row being an independent format. Approach: render the tab bar across
 `status-tabs-height` rows, repeating the same tab cells per row, with a single
 tap region per tab spanning all rows.
 
-**Cost.** This is the most invasive change in the roadmap — it touches the
-status layout, not just a format string. Budget for iteration.
+**Done.** `status-tabs-height` (1-5) repeats row 0 into the extra rows in
+`status_redraw()`, so every row keeps the same tab cells and each tab stays
+clickable across the whole block.
 
 ## 3. Android clipboard
 

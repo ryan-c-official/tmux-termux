@@ -12,7 +12,7 @@ PREFIX="${PREFIX:-$ROOT/inst}"
 
 cd "$SRC"
 
-if [[ ! -x ./configure ]]; then
+if [[ ! -x ./configure || configure.ac -nt ./configure ]]; then
 	echo "==> generating configure"
 	sh autogen.sh
 fi

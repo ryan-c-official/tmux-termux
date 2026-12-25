@@ -240,6 +240,7 @@ status_redraw(struct client *c)
 	union options_value		*ov;
 	struct format_tree		*ft;
 	char				*expanded;
+	int				 tabs, height, vertical, strip_row;
 
 	log_debug("%s enter", __func__);
 
@@ -291,16 +292,33 @@ status_redraw(struct client *c)
 
 			ov = options_array_getv(o, "%u", i);
 			/*
-			 * status-tabs-height: every row below the first repeats
-			 * row 0, so the tab strip keeps its layout and each row
-			 * stays clickable. This overrides any status-format the
-			 * user configured for the extra rows.
+			 * status-tabs-height: the tab strip is drawn on one row of
+			 * the block and the other rows repeat it, so each row stays
+			 * clickable. This overrides any status-format the user
+			 * configured for the extra rows.
+			 *
+			 * status-tabs-vertical: which row carries the strip. The
+			 * default (top) copies row 0 upward as before; middle and
+			 * bottom leave the other rows blank, which centres a
+			 * one-line label in a taller bar.
 			 */
-			if (i > 0 && options_get_number(s->options,
-			    "status-tabs") &&
-			    options_get_number(s->options,
-			    "status-tabs-height") > 1)
-				ov = options_array_getv(o, "%u", 0);
+			tabs = options_get_number(s->options, "status-tabs");
+			height = options_get_number(s->options,
+			    "status-tabs-height");
+			if (tabs && height > 1 && lines >= height) {
+				vertical = options_get_number(s->options,
+				    "status-tabs-vertical");
+				/* Row of the block that carries the strip. */
+				strip_row = 0;
+				if (vertical == 1)
+					strip_row = (height - 1) / 2;
+				else if (vertical == 2)
+					strip_row = height - 1;
+				if (i == strip_row)
+					ov = options_array_getv(o, "%u", 0);
+				else if (i < height)
+					ov = NULL;
+			}
 			if (ov == NULL) {
 				for (n = 0; n < width; n++)
 					screen_write_putc(&ctx, &gc, ' ');

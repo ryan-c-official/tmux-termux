@@ -38,6 +38,15 @@ config-only approach hit hard limits:
   no helper process. Clickable.
 - **Taller tab bar** (`status-tabs-height`, 1-5) — rows repeat row 0, so a tap
   anywhere in the block selects that window.
+- **Tab label alignment** (`status-tabs-align`, `left`|`centre`|`right`, default
+  `left`) — places each window label inside its equal-width tab. Padding stays
+  inside the clickable `range=window` region.
+- **Taller taps than the bar** (`status-tabs-touch-extra`, default 1) — a
+  one-row bar is shorter than the 48dp touch target Android recommends, so a
+  tap on the row just above it selects the tab at the same column. Nothing is
+  drawn there.
+- **Which row carries a multi-row strip** (`status-tabs-vertical`,
+  `top`|`middle`|`bottom`, default `middle`).
 - **Android notification on alert** (`termux-notifications`) — tap selects the
   window that alerted.
 

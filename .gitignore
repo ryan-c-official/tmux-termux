@@ -13,6 +13,9 @@
 /src/missing
 /src/*.log
 /src/.deps/
+/src/confdefs.h
+/src/conftest.c
+/src/conftest.err
 
 # local build output
 /inst/

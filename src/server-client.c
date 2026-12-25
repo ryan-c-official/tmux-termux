@@ -969,6 +969,19 @@ have_event:
 	/* Is this on the status line? */
 	m->statusat = status_at_line(c);
 	m->statuslines = status_line_size(c);
+	/*
+	 * status-tabs-touch-extra: one row of the tab bar is shorter than the
+	 * touch target Android recommends, so a click on the row just above the
+	 * bar is treated as a click on the bar. Nothing is drawn there. Only
+	 * applies when the bar is a single row at the bottom, so there is a row
+	 * to take.
+	 */
+	if (m->statusat > 0 && m->statuslines == 1 &&
+	    options_get_number(s->options, "status-tabs") &&
+	    options_get_number(s->options, "status-tabs-touch-extra") > 0 &&
+	    y == (u_int)(m->statusat - 1))
+		y = (u_int)m->statusat;
+
 	if (m->statusat != -1 &&
 	    y >= (u_int)m->statusat &&
 	    y < m->statusat + m->statuslines) {

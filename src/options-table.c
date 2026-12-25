@@ -50,6 +50,12 @@ static const char *options_table_status_keys_list[] = {
 static const char *options_table_status_justify_list[] = {
 	"left", "centre", "right", "absolute-centre", NULL
 };
+static const char *options_table_status_tabs_align_list[] = {
+	"left", "centre", "right", NULL
+};
+static const char *options_table_status_tabs_vertical_list[] = {
+	"top", "middle", "bottom", NULL
+};
 static const char *options_table_status_position_list[] = {
 	"top", "bottom", NULL
 };
@@ -1079,6 +1085,41 @@ const struct options_table_entry options_table[] = {
 		  "on. Each row draws the same tabs, so a tap anywhere in the "
 		  "block selects that window. 2 is comfortable on a phone; "
 		  "remember every row costs a line of screen."
+	},
+
+	{ .name = "status-tabs-align",
+	  .type = OPTIONS_TABLE_CHOICE,
+	  .scope = OPTIONS_TABLE_SESSION,
+	  .choices = options_table_status_tabs_align_list,
+	  .default_num = 0,
+	  .text = "Where to place each window label inside its equal-width tab "
+		  "when status-tabs is on. left (the default) pads on the right "
+		  "only, centre splits the padding evenly, right pads on the "
+		  "left."
+	},
+
+	{ .name = "status-tabs-vertical",
+	  .type = OPTIONS_TABLE_CHOICE,
+	  .scope = OPTIONS_TABLE_SESSION,
+	  .choices = options_table_status_tabs_vertical_list,
+	  .default_num = 1,
+	  .text = "Which row of a multi-row tab bar carries the tab strip when "
+		  "status-tabs-height is more than 1. top copies the strip into "
+		  "every row, middle draws it on the middle row and leaves the "
+		  "others blank so a one-line label sits centred, bottom draws "
+		  "it on the last row. All rows stay clickable in every case."
+	},
+
+	{ .name = "status-tabs-touch-extra",
+	  .type = OPTIONS_TABLE_NUMBER,
+	  .scope = OPTIONS_TABLE_SESSION,
+	  .default_num = 1,
+	  .minimum = 0,
+	  .maximum = 1,
+	  .text = "How many rows above a single-row tab bar still select a tab. "
+		  "A one-row bar is shorter than the 48dp touch target Android "
+		  "recommends, so with 1 (the default) a tap just above the bar "
+		  "hits the tab at the same column. Nothing is drawn there."
 	},
 
 	{ .name = "termux-notifications",

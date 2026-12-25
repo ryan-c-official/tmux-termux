@@ -5384,16 +5384,18 @@ format_status_tab_width(struct format_expand_state *es, int n,
  * format_trim_left() keeps the first N cells (taking #[...] and wide
  * characters into account), which is the clip we want here.
  *
- * Padding is spaces appended after the entry, so it keeps whatever colours
- * and ranges the entry had already set up.
+ * Padding is spaces distributed according to align (0 left, 1 centre,
+ * 2 right). Left padding is inserted after the leading #[...] run and right
+ * padding before the trailing #[...] run, so both stay inside the
+ * range=window region (tabs stay tappable) and keep the tab colours.
  */
 static char *
-format_pad_status_tab(const char *expanded, u_int want)
+format_pad_status_tab(const char *expanded, u_int want, int align)
 {
-	char	*clipped, *out, *pad, *tail;
-	const char *last;
-	u_int	 width;
-	size_t	 len;
+	char	*clipped, *out, *body, *headstr, *lpad, *rpad, *tail;
+	const char *cp, *last, *end;
+	u_int	 width, gap, left;
+	size_t	 len, head;
 
 	width = format_width(expanded);
 	if (width > want) {
@@ -5417,33 +5419,61 @@ format_pad_status_tab(const char *expanded, u_int want)
 	if (width == want)
 		return (xstrdup(expanded));
 
+	gap = want - width;
+	if (align == 1)
+		left = gap / 2;
+	else if (align == 2)
+		left = gap;
+	else
+		left = 0;
+
 	/*
-	 * Insert the padding before any trailing #[...] style, not after it.
-	 * The window range (range=window|N) is opened by the status format and
-	 * closed by a #[norange] after the entry, so spaces appended at the very
-	 * end would fall outside the clickable range and the padded area of a
-	 * tab would not respond to taps.
+	 * Find the trailing #[...] run: the last style only counts as trailing
+	 * if there is visible text before it. The window range is opened by
+	 * the status format and closed by a #[norange] after the entry, so the
+	 * right pad must go before that style or it lands outside the clickable
+	 * range.
 	 */
+	body = xstrdup(expanded);
 	tail = NULL;
 	last = NULL;
-	for (const char *cp = expanded; *cp != '\0'; cp++) {
+	for (cp = expanded; *cp != '\0'; cp++) {
 		if (cp[0] == '#' && cp[1] == '[')
 			last = cp;
 	}
-	if (last != NULL) {
+	if (last != NULL && last != expanded) {
 		size_t off = (size_t)(last - expanded);
-		tail = xstrdup(last);
-		expanded = clipped = xstrndup(expanded, off);
-	} else
-		clipped = NULL;
+		char *prefix = xstrndup(expanded, off);
+		if (format_width(prefix) > 0) {
+			tail = xstrdup(last);
+			body[off] = '\0';
+		}
+		free(prefix);
+	}
 
-	xasprintf(&pad, "%*s", (int)(want - width), "");
-	len = strlen(expanded) + strlen(pad) + (tail ? strlen(tail) : 0) + 1;
+	/* Skip the leading #[...] run so the left pad stays in the range. */
+	cp = body;
+	while (cp[0] == '#' && cp[1] == '[') {
+		end = strchr(cp, ']');
+		if (end == NULL)
+			break;
+		cp = end + 1;
+	}
+	head = (size_t)(cp - body);
+	headstr = xstrndup(body, head);
+
+	xasprintf(&lpad, "%*s", (int)left, "");
+	xasprintf(&rpad, "%*s", (int)(gap - left), "");
+	len = head + strlen(lpad) + strlen(body + head) + strlen(rpad) +
+	    (tail ? strlen(tail) : 0) + 1;
 	out = xmalloc(len);
-	xsnprintf(out, len, "%s%s%s", expanded, pad, tail ? tail : "");
-	free(pad);
+	xsnprintf(out, len, "%s%s%s%s%s", headstr, lpad, body + head, rpad,
+	    tail ? tail : "");
+	free(headstr);
+	free(lpad);
+	free(rpad);
+	free(body);
 	free(tail);
-	free(clipped);
 	return (out);
 }
 
@@ -5465,7 +5495,7 @@ format_loop_windows(struct format_expand_state *es, const char *fmt)
 	struct window			*w;
 	u_int				 tab_width = 0, remainder = 0;
 	u_int				 extra;
-	int				 i, n;
+	int				 i, n, align = 0;
 
 	if (s == NULL) {
 		format_log(es, "window loop but no session");
@@ -5476,6 +5506,9 @@ format_loop_windows(struct format_expand_state *es, const char *fmt)
 		all = xstrdup(fmt);
 		active = NULL;
 	}
+
+	/* status-tabs-align is a choice option; its value is the index. */
+	align = options_get_number(s->options, "status-tabs-align");
 
 	buffer = evbuffer_new();
 	if (buffer == NULL)
@@ -5527,7 +5560,7 @@ format_loop_windows(struct format_expand_state *es, const char *fmt)
 			if (remainder != 0 && (u_int)(n - 1 - i) < remainder)
 				extra = 1;
 			expanded = format_pad_status_tab(expanded,
-			    tab_width + extra);
+			    tab_width + extra, align);
 		}
 
 		evbuffer_add(buffer, expanded, strlen(expanded));

@@ -119,8 +119,18 @@ That is the single most important correctness constraint in this feature.
 
 | change | file |
 |---|---|
-| per-entry width for window lists | `format.c` (`format_draw`, list handling) |
+| per-entry width for window lists | `format.c` (`format_loop_windows`, `format_pad_status_tab`) |
 | default formats (add `status-tabs`) | `options-table.c` |
 | rows / height | `status.c`, `status_line_size()` |
 | click region lookup | `status.c` (`status_get_range`) |
 | alert → notification hook | `alerts.c` |
+
+## Shipped
+
+`status-tabs`, `status-tabs-height` and `status-tabs-align` are implemented as
+described. Padding happens in `format_loop_windows()` before `format_draw()`
+builds the ranges, which is what Consequence 3 requires. Left padding for
+`status-tabs-align centre|right` is inserted after the leading `#[...]` run and
+right padding before the trailing one, so both stay inside the `range=window`
+region. `scripts/test-tabs-align.py` asserts label columns for all three
+alignments.
